@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Babyblick</title>
+<meta name="claude:search" content="Babyblick zeigt ein Kamerabild, Foto oder Video so, wie ein etwa fünf Wochen altes Baby es sieht: unscharf, kontrastarm und mit blassen Farben. Man startet die Kamera oder wählt ein Bild und vergleicht Babysicht und normale Sicht mit einem verschiebbaren Trenner. Dunkle Kamera-Oberfläche mit einer Infoseite zur Forschung über das Sehen von Säuglingen. Auch bekannt als Baby-Vision-Simulator oder Säuglingssicht-Filter.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#17131a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: Vollbild-Sucher, Bedienleiste unten, Infoblatt von unten. Eine dunkle Welt, wie eine Kamera-App. */
+  --ink:#17131a;
+  --panel:#231d27;
+  --line:rgba(243,236,232,.16);
+  --text:#f3ece8;
+  --muted:#b3a8ae;
+  --red:#ff5a4f; /* Rot: die Farbe, die Neugeborene am sichersten erkennen */
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;
+  --body:"Figtree","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.5;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+#stage{position:fixed;inset:0;background:#000}
+#view{width:100%;height:100%;display:block;touch-action:none}
+#cam{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+
+.top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 12px calc(env(safe-area-inset-left) + 16px);
+  background:linear-gradient(rgba(23,19,26,.78),rgba(23,19,26,0));pointer-events:none}
+.top > *{pointer-events:auto}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand h1{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.01em;margin:0}
+.brand span{color:var(--muted);font-size:14px;white-space:nowrap}
+.round{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(35,29,39,.72);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-family:var(--display);font-weight:700;font-size:18px;flex:none}
+
+.tag{position:fixed;top:50%;transform:translateY(-50%);padding:4px 10px;border-radius:999px;background:rgba(23,19,26,.7);
+  font-size:13px;font-weight:600;pointer-events:none}
+#tagL{left:calc(env(safe-area-inset-left) + 12px)}
+#tagR{right:calc(env(safe-area-inset-right) + 12px)}
+#demoNote{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 68px);padding:4px 12px;border-radius:999px;
+  background:rgba(23,19,26,.7);color:var(--muted);font-size:13px;white-space:nowrap;pointer-events:none}
+[hidden]{display:none !important}
+
+.dock{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:10px;align-items:center;
+  padding:28px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 16px);
+  background:linear-gradient(rgba(23,19,26,0),rgba(23,19,26,.9) 45%)}
+#msg{margin:0;max-width:34em;text-align:center;font-size:14px;color:var(--text);background:rgba(35,29,39,.9);border:1px solid var(--line);
+  border-radius:12px;padding:8px 12px}
+.seg{display:flex;padding:3px;border-radius:999px;background:rgba(35,29,39,.8);border:1px solid var(--line);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.seg button{border:0;background:none;border-radius:999px;padding:8px 18px;font-weight:600;font-size:15px;color:var(--muted);min-height:40px}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--ink)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+.btn{min-height:48px;padding:10px 18px;border-radius:14px;border:1px solid var(--line);background:rgba(35,29,39,.85);font-weight:600;font-size:15px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#1d0b09}
+
+#sheet{position:fixed;inset:0;background:rgba(10,8,12,.6);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;width:min(100%,720px);max-height:88%;overflow-y:auto;
+  padding:22px 20px calc(env(safe-area-inset-bottom) + 28px);-webkit-overflow-scrolling:touch}
+.card header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.card h2{font-family:var(--display);font-size:26px;line-height:1.15;margin:0 0 6px;text-wrap:balance}
+.card h3{font-family:var(--display);font-size:18px;margin:22px 0 4px}
+.card p{margin:0 0 10px;max-width:62ch}
+.card .lead{color:var(--muted)}
+.facts{width:100%;border-collapse:collapse;margin:14px 0 4px;font-size:15px;font-variant-numeric:tabular-nums}
+.facts th,.facts td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.facts th{color:var(--muted);font-weight:500;font-size:13px}
+.facts td:first-child{font-weight:600}
+.card a{color:var(--red)}
+.card ul{margin:0 0 10px;padding-left:20px;max-width:62ch}
+.card li{margin-bottom:4px}
+.small{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <video id="cam" playsinline muted autoplay></video>
+</div>
+
+<div class="top">
+  <div class="brand"><h1>Babyblick</h1><span>5 Wochen alt</span></div>
+  <button class="round" id="infoBtn" aria-label="Was sieht ein Baby mit 5 Wochen?">i</button>
+</div>
+<div class="tag" id="tagL">Baby</div>
+<div class="tag" id="tagR">Du</div>
+<div id="demoNote">Beispielbild</div>
+
+<div class="dock">
+  <p id="msg" role="status" hidden></p>
+  <div class="seg" role="group" aria-label="Ansicht">
+    <button id="mBaby" aria-pressed="false">Baby</button>
+    <button id="mSplit" aria-pressed="true">Vergleich</button>
+    <button id="mNormal" aria-pressed="false">Normal</button>
+  </div>
+  <div class="actions">
+    <button class="btn primary" id="liveBtn">Live-Kamera starten</button>
+    <button class="btn" id="flipBtn" hidden>Kamera wechseln</button>
+    <button class="btn" id="fileBtn">Foto oder Video</button>
+  </div>
+  <input type="file" id="file" accept="image/*,video/*" hidden>
+</div>
+
+<div id="sheet" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header>
+      <h2 id="sheetTitle">Was ein Baby mit 5 Wochen sieht</h2>
+      <button class="round" id="closeBtn" aria-label="Schließen">×</button>
+    </header>
+    <p class="lead">Das Auge ist bei der Geburt fast fertig, die Netzhautmitte und die Sehrinde noch nicht. Mit fünf Wochen ist die Welt deshalb weich, blass und arm an feinen Details.</p>
+
+    <table class="facts">
+      <thead><tr><th></th><th>Baby, 5 Wochen</th><th>Erwachsene</th></tr></thead>
+      <tbody>
+        <tr><td>Sehschärfe</td><td>etwa 1 bis 1,5 Streifenpaare pro Grad (rund 20/400 bis 20/600)</td><td>30 bis 60 pro Grad (20/20)</td></tr>
+        <tr><td>Kontrast</td><td>Unterschiede unter etwa 20 % bleiben unsichtbar</td><td>ab etwa 0,5 %</td></tr>
+        <tr><td>Farbe</td><td>kräftiges Rot sicher, Grün und Gelb schwach, Blau kaum</td><td>alle Farbtöne, auch blasse</td></tr>
+        <tr><td>Scharfer Bereich</td><td>fest bei etwa 20 bis 50 cm</td><td>stellt sich frei ein</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Schärfe</h3>
+    <p>Neugeborene lösen etwa ein Streifenpaar pro Sehwinkelgrad auf. Mit einem Monat unterscheiden Babys Muster von 1,5 Streifenpaaren pro Grad, mit zwei Monaten etwa 3. Zum Vergleich: Ein Gesicht in 30 cm Entfernung ist rund 28 Grad breit. Augen, Mund und Haaransatz sind also erkennbar, Wimpern und Hautstruktur nicht.</p>
+
+    <h3>Kontrast</h3>
+    <p>Bei der Geburt muss ein Muster rund 50 % Kontrast haben, um wahrgenommen zu werden. Die Empfindlichkeit steigt im ersten Lebensjahr etwa auf das Zehnfache. Für fünf Wochen rechnet diese Seite mit einer Schwelle um 20 %. Darum fesseln schwarz-weiße Muster und der Haaransatz Babys so sehr, während Pastelltöne auf heller Wand verschwinden.</p>
+
+    <h3>Farbe</h3>
+    <p>Babys sehen nicht schwarz-weiß. In Tests mit einem Monat unterschieden sie aber nur ein rotes Feld sicher von Grau. Farben müssen kräftig und großflächig sein. Die Blau-Gelb-Verarbeitung reift vier bis acht Wochen später als die Rot-Grün-Verarbeitung.</p>
+
+    <h3>Entfernung</h3>
+    <p>Unter zwei Monaten bleibt der Fokus bei etwa 30 bis 50 cm stehen, egal wohin das Baby schaut. Das ist ungefähr der Abstand zum Gesicht beim Stillen oder Tragen. Halte das iPhone für den ehrlichsten Eindruck etwa 30 cm vor ein Gesicht.</p>
+
+    <h3>Wie die Seite rechnet</h3>
+    <ul>
+      <li>Weichzeichner mit 0,28 Grad Streuung. Bei 1,5 Streifenpaaren pro Grad bleiben davon etwa 5 % Kontrast übrig.</li>
+      <li>Helligkeitsunterschiede zur Umgebung unter rund 20 % werden ausgeblendet.</li>
+      <li>Farbsättigung: Rot auf 55 %, Grün auf rund 40 %, Blau und Gelb auf 20 %. Blasse Farben werden grau, und Farbe ist noch unschärfer als Helligkeit.</li>
+      <li>Angenommener Bildwinkel der iPhone-Hauptkamera: 65 Grad über die lange Bildseite.</li>
+    </ul>
+    <p class="small">Das ist eine Annäherung. Die Werte für genau fünf Wochen sind zwischen Messungen bei Geburt, mit einem und mit zwei Monaten geschätzt. Nicht nachgebildet sind die zusätzliche Unschärfe in der Ferne, die ruckartigen Augenbewegungen und das engere Gesichtsfeld. Was das Gehirn aus dem Bild macht, kann kein Filter zeigen.</p>
+
+    <h3>Quellen</h3>
+    <ul class="small">
+      <li><a href="https://pubmed.ncbi.nlm.nih.gov/7941376/">Adams, Courage und Mercer (1994): Farbsehen bei Neugeborenen und mit einem Monat</a></li>
+      <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6016435">Sehschärfe und Kontrastempfindlichkeit von Neugeborenen (2018)</a></li>
+      <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4309312">Übersicht zur Entwicklung der Kontrastempfindlichkeit</a></li>
+      <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7000485">Skelton, Maule und Franklin: Entwicklung des Farbsehens</a></li>
+      <li><a href="https://pressbooks.umn.edu/sensationandperception/chapter/infant-acuity/">University of Minnesota: Infant acuity</a></li>
+      <li><a href="https://www.wikipedia.org/wiki/Infant_vision">Wikipedia: Infant visual development (Fokus und Sehschärfe)</a></li>
+      <li><a href="https://www.aao.org/eye-health/diseases/baby-vision-development-first-year">American Academy of Ophthalmology: Sehen im ersten Jahr</a></li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var FOV_LONG = 65;      // Grad über die lange Bildseite (iPhone-Hauptkamera, Video)
+var SIGMA_DEG = 0.28;   // Gauß-Streuung der Unschärfe in Sehwinkelgrad
+var N = 512;            // Arbeitsauflösung des Weichzeichners
+
+var $ = function(id){return document.getElementById(id);};
+var canvas = $('view'), video = $('cam'), msg = $('msg');
+var gl = canvas.getContext('webgl2', {antialias:false, alpha:false});
+
+function say(t){ msg.textContent = t || ''; msg.hidden = !t; }
+
+if(!gl){
+  say('Dieser Browser unterstützt WebGL 2 nicht. Bitte Safari ab iOS 15 verwenden.');
+  return;
+}
+
+var VS = '#version 300 es\nout vec2 v_uv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));v_uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
+
+var FS_BLUR = '#version 300 es\nprecision highp float;in vec2 v_uv;out vec4 o;uniform sampler2D u_tex;uniform vec2 u_dir;uniform float u_sigma;'+
+'void main(){vec3 acc=vec3(0.);float ws=0.;for(int i=-14;i<=14;i++){float f=float(i);float w=exp(-f*f/(2.*u_sigma*u_sigma));'+
+'acc+=w*pow(texture(u_tex,v_uv+u_dir*f).rgb,vec3(2.2));ws+=w;}o=vec4(pow(acc/ws,vec3(1./2.2)),1.);}';
+
+var FS_FINAL = '#version 300 es\nprecision highp float;in vec2 v_uv;out vec4 o;'+
+'uniform sampler2D u_src;uniform sampler2D u_blur;uniform vec2 u_scale;uniform float u_mirror;uniform float u_split;uniform float u_px;'+
+'const vec3 W=vec3(.2126,.7152,.0722);'+
+'vec3 dec(vec3 c){return pow(c,vec3(2.2));}'+
+'void main(){vec2 uv=(v_uv-.5)*u_scale+.5;'+
+' if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.){o=vec4(0.,0.,0.,1.);return;}'+
+' if(u_mirror>.5)uv.x=1.-uv.x;'+
+' vec3 res;'+
+' if(v_uv.x<u_split){'+
+'  vec3 fine=dec(textureLod(u_blur,uv,0.).rgb);'+
+'  vec3 chr=dec(textureLod(u_blur,uv,2.).rgb);'+
+'  vec3 mean=dec(textureLod(u_blur,uv,5.5).rgb);'+
+'  float Y=dot(fine,W);float Ym=dot(mean,W);'+
+// Kontrastschwelle: Abweichung von der Umgebung unter ca. 20 % verschwindet
+'  float c=abs(Y-Ym)/(Ym+.02);'+
+'  float Yb=Ym+(Y-Ym)*smoothstep(.08,.35,c);'+
+// Farbe: Gegenfarben-Achsen, Rot-Grün gedämpft, Blau-Gelb fast weg, blasse Farben grau
+'  float Yc=dot(chr,W);float rg=chr.r-chr.g;float by=chr.b-.5*(chr.r+chr.g);'+
+'  float sat=length(vec2(rg,by))/(Yc+.05);float gate=smoothstep(.2,.8,sat);'+
+'  float rgn=abs(rg)/(abs(rg)+abs(by)+.001);float f=mix(.2,.55,rgn)*(rg<0.?.75:1.);'+
+'  float k=clamp(Yb/(Yc+.001),0.,2.);'+
+'  res=pow(clamp(vec3(Yb)+(chr-Yc)*f*gate*k,0.,1.),vec3(1./2.2));'+
+' }else{res=texture(u_src,uv).rgb;}'+
+' if(u_split>0.&&u_split<1.&&abs(v_uv.x-u_split)<u_px)res=vec3(1.);'+
+' o=vec4(res,1.);}';
+
+function shader(type, src){
+  var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(fs){
+  var p = gl.createProgram();
+  gl.attachShader(p, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for(var i=0;i<n;i++){ var a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return {p:p, u:u};
+}
+function tex(minFilter){
+  var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function target(minFilter){
+  var t = tex(minFilter);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  var f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return {t:t, f:f};
+}
+
+var pBlur, pFinal;
+try{ pBlur = program(FS_BLUR); pFinal = program(FS_FINAL); }
+catch(e){ say('Der Bildfilter konnte nicht gestartet werden: ' + e.message); return; }
+gl.bindVertexArray(gl.createVertexArray());
+var srcTex = tex(gl.LINEAR), A = target(gl.LINEAR), B = target(gl.LINEAR_MIPMAP_LINEAR);
+
+var src = {kind:'canvas', w:1, h:1, cover:true, mirror:false};
+var split = 0.5, dirty = true, stream = null, facing = 'environment', blobUrl = null;
+
+function upload(el, w, h){
+  gl.bindTexture(gl.TEXTURE_2D, srcTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  src.w = w; src.h = h;
+}
+
+function resize(){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if(w && h && (canvas.width !== w || canvas.height !== h)){ canvas.width = w; canvas.height = h; dirty = true; }
+}
+
+function render(){
+  var long = Math.max(src.w, src.h);
+  var sx = Math.min(4.6, N * SIGMA_DEG / (FOV_LONG * src.w / long));
+  var sy = Math.min(4.6, N * SIGMA_DEG / (FOV_LONG * src.h / long));
+
+  gl.useProgram(pBlur.p); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(pBlur.u.u_tex, 0);
+  gl.viewport(0, 0, N, N);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, A.f); gl.bindTexture(gl.TEXTURE_2D, srcTex);
+  gl.uniform2f(pBlur.u.u_dir, 1/N, 0); gl.uniform1f(pBlur.u.u_sigma, sx); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, B.f); gl.bindTexture(gl.TEXTURE_2D, A.t);
+  gl.uniform2f(pBlur.u.u_dir, 0, 1/N); gl.uniform1f(pBlur.u.u_sigma, sy); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindTexture(gl.TEXTURE_2D, B.t); gl.generateMipmap(gl.TEXTURE_2D);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(pFinal.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.uniform1i(pFinal.u.u_src, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B.t); gl.uniform1i(pFinal.u.u_blur, 1);
+  var as = canvas.width / canvas.height, av = src.w / src.h, scx = 1, scy = 1;
+  if(src.cover){ if(av > as) scx = as/av; else scy = av/as; }
+  else { if(av > as) scy = av/as; else scx = as/av; }
+  gl.uniform2f(pFinal.u.u_scale, scx, scy);
+  gl.uniform1f(pFinal.u.u_mirror, src.mirror ? 1 : 0);
+  gl.uniform1f(pFinal.u.u_split, split);
+  gl.uniform1f(pFinal.u.u_px, 1.5 / canvas.clientWidth);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  resize();
+  if(src.kind === 'video'){
+    if(video.readyState < 2 || !video.videoWidth) return;
+    upload(video, video.videoWidth, video.videoHeight); dirty = true;
+  }
+  if(!dirty) return;
+  dirty = false; render();
+}
+
+/* ---------- Quellen ---------- */
+function stopVideo(){
+  if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream = null; }
+  video.pause(); video.srcObject = null; video.removeAttribute('src'); video.load();
+  if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl = null; }
+  $('flipBtn').hidden = true;
+}
+function useCanvas(c, cover){
+  src.kind = 'canvas'; src.cover = cover; src.mirror = false;
+  upload(c, c.width, c.height); dirty = true;
+}
+
+function startLive(){
+  say('');
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ liveBlocked(); return; }
+  stopVideo();
+  navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:facing}, width:{ideal:1280}, height:{ideal:720}}})
+  .then(function(s){
+    stream = s; video.srcObject = s;
+    var set = s.getVideoTracks()[0].getSettings ? s.getVideoTracks()[0].getSettings() : {};
+    src.kind = 'video'; src.cover = true; src.mirror = (set.facingMode || facing) === 'user';
+    $('demoNote').hidden = true; $('flipBtn').hidden = false; $('liveBtn').hidden = true;
+    return video.play();
+  }).catch(function(e){
+    if(src.kind === 'video'){ src.kind = 'canvas'; showDemo(); }
+    $('liveBtn').hidden = false;
+    if(e && e.name === 'NotFoundError') say('Keine Kamera gefunden. Wähle stattdessen ein Foto oder Video.');
+    else liveBlocked();
+  });
+}
+function liveBlocked(){
+  say('Die Live-Kamera ist hier gesperrt oder wurde nicht erlaubt. Tippe auf „Foto oder Video“ und nimm direkt eins auf. Es wird genauso umgerechnet.');
+}
+
+function loadFile(f){
+  if(!f) return;
+  say('');
+  stopVideo();
+  var url = URL.createObjectURL(f);
+  if(f.type.indexOf('video') === 0){
+    blobUrl = url; video.src = url; video.loop = true;
+    src.kind = 'video'; src.cover = false; src.mirror = false;
+    $('demoNote').hidden = true; $('liveBtn').hidden = false;
+    video.play().catch(function(){ say('Das Video ließ sich nicht abspielen. Versuche ein anderes Format (MP4 oder MOV).'); });
+  } else {
+    var img = new Image();
+    img.onload = function(){
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      useCanvas(c, false);
+      $('demoNote').hidden = true; $('liveBtn').hidden = false;
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); say('Das Bild ließ sich nicht öffnen. Versuche ein JPEG oder PNG.'); };
+    img.src = url;
+  }
+}
+
+/* ---------- Beispielbild: Gesicht in etwa 30 cm, Mobile, Kontrastkarte ---------- */
+function showDemo(){
+  var c = document.createElement('canvas'); c.width = c.height = 1200;
+  var g = c.getContext('2d');
+  var bg = g.createLinearGradient(0, 0, 0, 1200); bg.addColorStop(0, '#efe6da'); bg.addColorStop(1, '#d9cfc4');
+  g.fillStyle = bg; g.fillRect(0, 0, 1200, 1200);
+  // Pastell-Tapete: für ein Baby unsichtbar
+  g.fillStyle = '#e3dccb';
+  for(var y=40;y<1200;y+=90) for(var x=(y/90%2)*45+30;x<1200;x+=90){ g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); }
+  // Mobile
+  g.strokeStyle = '#6b6158'; g.lineWidth = 3;
+  [[330,'#e3261a'],[470,'#1f56c9'],[730,'#2c9a4b'],[870,'#f2c21b']].forEach(function(m, i){
+    g.beginPath(); g.moveTo(m[0], 0); g.lineTo(m[0], 150 + (i%2)*40); g.stroke();
+    g.fillStyle = m[1]; g.beginPath(); g.arc(m[0], 205 + (i%2)*40, 55, 0, 7); g.fill();
+  });
+  // Schultern
+  g.fillStyle = '#35507a'; g.beginPath(); g.ellipse(600, 1230, 430, 230, 0, 0, 7); g.fill();
+  g.fillStyle = '#d9a583'; g.fillRect(540, 900, 120, 130);
+  // Haare, Gesicht
+  g.fillStyle = '#2a1c16'; g.beginPath(); g.ellipse(600, 640, 250, 300, 0, 0, 7); g.fill();
+  g.fillStyle = '#e6b594'; g.beginPath(); g.ellipse(600, 690, 205, 260, 0, 0, 7); g.fill();
+  g.fillStyle = '#2a1c16'; g.beginPath(); g.ellipse(600, 470, 215, 110, 0, Math.PI, 0); g.fill();
+  // Augen, Brauen
+  [510, 690].forEach(function(ex){
+    g.fillStyle = '#fbf7f2'; g.beginPath(); g.ellipse(ex, 650, 42, 22, 0, 0, 7); g.fill();
+    g.fillStyle = '#3a2416'; g.beginPath(); g.arc(ex, 650, 20, 0, 7); g.fill();
+    g.strokeStyle = '#2a1c16'; g.lineWidth = 12; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(ex-48, 598); g.quadraticCurveTo(ex, 578, ex+48, 598); g.stroke();
+    g.lineWidth = 2; for(var k=-36;k<=36;k+=8){ g.beginPath(); g.moveTo(ex+k, 631); g.lineTo(ex+k*1.15, 620); g.stroke(); }
+  });
+  // Nase, Mund, Wangen
+  g.strokeStyle = '#c48a6a'; g.lineWidth = 5; g.beginPath(); g.moveTo(600, 670); g.quadraticCurveTo(580, 760, 610, 770); g.stroke();
+  g.fillStyle = '#edb9a6'; [470, 730].forEach(function(cx){ g.beginPath(); g.arc(cx, 760, 40, 0, 7); g.fill(); });
+  g.fillStyle = '#b8443f'; g.beginPath(); g.moveTo(520, 830); g.quadraticCurveTo(600, 900, 680, 830); g.quadraticCurveTo(600, 850, 520, 830); g.fill();
+  // Kontrastkarte: grobe und feine Streifen
+  g.fillStyle = '#fff'; g.fillRect(900, 520, 240, 300);
+  g.fillStyle = '#111';
+  for(var i=0;i<4;i++) g.fillRect(900 + i*60, 520, 30, 150);
+  for(i=0;i<40;i++) g.fillRect(900 + i*6, 670, 3, 150);
+  // Kleine Schrift
+  g.fillStyle = '#4a4038'; g.font = '600 26px sans-serif'; g.fillText('Hallo, kleiner Mensch', 60, 620);
+  g.font = '18px sans-serif'; g.fillText('Feine Details wie diese Zeile', 60, 655); g.fillText('sieht ein Baby noch nicht.', 60, 680);
+  useCanvas(c, true);
+  $('demoNote').hidden = false;
+}
+
+/* ---------- Bedienung ---------- */
+function setMode(m){
+  split = m === 'baby' ? 1 : m === 'normal' ? 0 : 0.5;
+  $('mBaby').setAttribute('aria-pressed', m === 'baby');
+  $('mSplit').setAttribute('aria-pressed', m === 'split');
+  $('mNormal').setAttribute('aria-pressed', m === 'normal');
+  $('tagL').hidden = $('tagR').hidden = m !== 'split';
+  dirty = true;
+}
+$('mBaby').onclick = function(){ setMode('baby'); };
+$('mSplit').onclick = function(){ setMode('split'); };
+$('mNormal').onclick = function(){ setMode('normal'); };
+$('liveBtn').onclick = startLive;
+$('flipBtn').onclick = function(){ facing = facing === 'user' ? 'environment' : 'user'; startLive(); };
+$('fileBtn').onclick = function(){ $('file').click(); };
+$('file').onchange = function(){ loadFile(this.files[0]); this.value = ''; };
+$('infoBtn').onclick = function(){ $('sheet').hidden = false; $('closeBtn').focus(); };
+$('closeBtn').onclick = function(){ $('sheet').hidden = true; $('infoBtn').focus(); };
+$('sheet').onclick = function(e){ if(e.target === this) this.hidden = true; };
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') $('sheet').hidden = true; });
+
+var dragging = false;
+function drag(e){ split = Math.min(.92, Math.max(.08, e.clientX / canvas.clientWidth)); dirty = true; }
+canvas.addEventListener('pointerdown', function(e){ if(split > 0 && split < 1){ dragging = true; canvas.setPointerCapture(e.pointerId); drag(e); } });
+canvas.addEventListener('pointermove', function(e){ if(dragging) drag(e); });
+canvas.addEventListener('pointerup', function(){ dragging = false; });
+canvas.addEventListener('pointercancel', function(){ dragging = false; });
+window.addEventListener('resize', function(){ dirty = true; });
+document.addEventListener('visibilitychange', function(){ if(!document.hidden && src.kind === 'video') video.play().catch(function(){}); });
+
+resize(); showDemo(); setMode('split'); loop();
+})();
+</script>
+</body>
+</html>
